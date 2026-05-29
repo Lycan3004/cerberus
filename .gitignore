@@ -1,0 +1,14 @@
+# Environments
+.env
+.venv
+env/
+venv/
+cerberus_env/
+
+# Python caching
+__pycache__/
+*.pyc
+
+# Chainlit/Streamlit local data
+.chainlit/
+.streamlit/
