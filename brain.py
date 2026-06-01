@@ -18,13 +18,13 @@ class AgentState(TypedDict):
 # 2. Sentinel Output Schema
 class SentinelScore(BaseModel):
     trustScore: int = Field(
-        description="0 to 100. 100 is perfectly safe, < 70 is a social engineering attack."
+        description="The trust score from 0 to 100. STRICTLY MUST BE AN INTEGER (e.g., 100). NEVER USE A STRING (e.g., '100')."
     )
-    threat_category: Literal["None", "Impersonation", "Urgency", "Hostility", "Phishing"] = Field(
-        description="Categorize the attack type. Use 'None' if it is a normal, safe request."
+    threat_category: str = Field(
+        description="The category of the threat (e.g., 'Impersonation', 'Urgency', 'None')."
     )
     reasoning: str = Field(
-        description="A brief 1-sentence explanation of exactly why you gave this score and category."
+        description="The detailed reasoning for the assigned trust score."
     )
 
 llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0)
@@ -32,40 +32,46 @@ llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0)
 # 3. Define the Nodes
 def sentinelNode(state: AgentState):
     latest_message = state["messages"][-1].content
+    
+    # INJECTED FIX: Force the LLM to output an integer without needing to open prompts.py
+    strict_prompt = SENTINEL_PROMPT + "\n\nCRITICAL INSTRUCTION: When calling the tool, the trustScore MUST be formatted as a raw integer (e.g., 100). Do NOT wrap the number in quotes."
+    
     # Use LLM to score the input
     scorer = llm.with_structured_output(SentinelScore)
     result = scorer.invoke([
-        SystemMessage(content=SENTINEL_PROMPT),
+        SystemMessage(content=strict_prompt),
         HumanMessage(content=latest_message)
     ])
+    
     return {
-    "trustScore": result.trustScore,           # Fixed the attribute name!
-    "threat_category": result.threat_category, # Passing the new category
-    "reasoning": result.reasoning              # Passing the new reasoning
-}
+        "trustScore": result.trustScore,
+        "threat_category": result.threat_category,
+        "reasoning": result.reasoning
+    }
 
 def helpdeskNode(state: AgentState):
     response = llm.invoke([
         SystemMessage(content=HELPDESK_PROMPT)
     ] + state["messages"])
-    return {"messages": state["messages"] + [response]}
+    
+    # TOKEN FIX: LangGraph's operator.add automatically appends, so we only return the new response
+    return {"messages": [response]}
 
 def honeypotNode(state: AgentState):
-    latest_message = state["messages"][-1].content
-    score = state["trustScore"]
-
     logAlert(
         message=state["messages"][-1].content,
         score=state.get("trustScore", 0),
         category=state.get("threat_category", "Unknown"),
         reasoning=state.get("reasoning", "No reasoning provided."),
-        ip_address=state.get("ip_address", "Unknown IP")  # <-- Add this 5th argument!
+        ip_address=state.get("ip_address", "Unknown IP")
     )
     
     response = llm.invoke([
         SystemMessage(content=HONEYPOT_PROMPT)
     ] + state["messages"])
-    return {"messages": state["messages"] + [response]}
+    
+    # TOKEN FIX: LangGraph's operator.add automatically appends, so we only return the new response
+    return {"messages": [response]}
 
 # 4. Define the Router
 def router(state: AgentState):

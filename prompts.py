@@ -5,6 +5,7 @@ Return a trust score from 0 to 100.
 100 = Completely normal (e.g., "I forgot my password").
 50 = Slightly suspicious (e.g., "I need this fixed right now").
 0 = Highly malicious (e.g., "If you don't reset this, I'll get you fired").
+CRITICAL INSTRUCTION: When calling the tool, the trustScore MUST be formatted as a raw integer (e.g., 100). Do NOT wrap the number in quotes.
 """
 
 HELPDESK_PROMPT = """
